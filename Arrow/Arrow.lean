@@ -187,11 +187,10 @@ lemma flip_exists (R : SWF α N) (a b : α) (hab : a ≠ b) (hu : Unanimity R):
     ∃ k, flipping R a b hab k := by
   use (0:Fin N).rev
   unfold flipping canonicalSwap
-  have: 0 < N := Nat.pos_of_ne_zero (NeZero.ne N)
-  simp [Nat.sub_add_cancel this]
-  have : b ≻[R (fun _ => prefer b b a .Not hab.symm )] a := by
-    apply hu; intros ; simp [prefer, hab, hab.symm]
-  intros; exact this.1
+  simp [Nat.sub_add_cancel (Nat.pos_of_ne_zero (NeZero.ne N))]
+  intros
+  exact (show b ≻[R (fun _ => prefer b b a .Not hab.symm)] a from
+          hu _ _ _ (fun _ => by simp [prefer, hab, hab.symm])).1
 
 -- ANCHOR: pivoter
 /-- The pivotal voter for `(a, b)`: the minimum `k` where society flips from `a ≻ b` to `b ≻ a`. -/
@@ -249,7 +248,6 @@ lemma nab_dictate_bc (a b c: α) {n_ab : Fin N}
       . -- Case n_ab = 0: All voters prefer a > b, use unanimity
         exact hu _ _ _ (fun i => show a ≻[mg1 i] b by simp [mg1, hn, prefer, hac, hba])
       . -- Case n_ab ≠ 0: Use no_flip
-
         let k := n_ab - 1
         have hk_succ : k.val + 1 = n_ab.val := by
           simp only [k, Fin.val_sub_one_of_ne_zero hn]
