@@ -151,9 +151,9 @@ def prefer_ifs (x y a₀ _a₁ a₂ : α) (tie : Tie): Prop :=
 def prefer (a₀ _a₁ a₂ : α) (tie : Tie) (h02 : a₀ ≠ a₂) : Preorder' α where
 -- ANCHOR_END: prefer
   le x y := prefer_ifs x y a₀ _a₁ a₂ tie
-  refl := by intro x; cases tie <;> simp
-  trans := by intro a b c ha hb; unfold prefer_ifs at *; split <;> split_ifs <;> simp_all
-  total := by intro a b; unfold prefer_ifs at *; split <;> by_cases a = a₂ <;> by_cases b = a₀ <;> simp_all
+  refl _ := by cases tie <;> simp
+  trans _ _ _ _ _ := by unfold prefer_ifs at *; split <;> split_ifs <;> simp_all
+  total a b := by unfold prefer_ifs at *; split <;> by_cases a = a₂ <;> by_cases b = a₀ <;> simp_all
 
 /-! ## Pivotal Voter
 
@@ -172,7 +172,7 @@ def canonicalSwap (a b : α) (hab : a ≠ b) : Fin (N+1) → Profile α N :=
   fun k: Fin (N+1) =>
     fun i: Fin N => if i < k.val
       -- `prefer` takes 3 items, we duplicate middle as a workaround
-      then prefer b b a .Not (Ne.symm hab)  -- b on top
+      then prefer b b a .Not hab.symm  -- b on top
       else prefer a b b .Not hab            -- a on top
 -- ANCHOR_END: canonicalSwap
 
@@ -189,9 +189,9 @@ lemma flip_exists (R : SWF α N) (a b : α) (hab : a ≠ b) (hu : Unanimity R):
   unfold flipping canonicalSwap
   have: 0 < N := Nat.pos_of_ne_zero (NeZero.ne N)
   simp [Nat.sub_add_cancel this]
-  have : b ≻[R (fun _ => prefer b b a .Not (Ne.symm hab) )] a := by
-    apply hu; intro _; simp [prefer, hab, Ne.symm hab]
-  intro _; exact this.1
+  have : b ≻[R (fun _ => prefer b b a .Not hab.symm )] a := by
+    apply hu; intros ; simp [prefer, hab, hab.symm]
+  intros; exact this.1
 
 -- ANCHOR: pivoter
 /-- The pivotal voter for `(a, b)`: the minimum `k` where society flips from `a ≻ b` to `b ≻ a`. -/
@@ -201,12 +201,11 @@ noncomputable def pivoter (a b : α) (hab : a ≠ b) (hu : Unanimity R) : Fin N 
 
 -- ANCHOR: no_flip
 /-- Before the pivotal voter, society still prefers `a ≻ b`. -/
-lemma no_flip (a b : α) {hab : a ≠ b} (i : Fin N) {n_ab : Fin N} {hu: Unanimity R}
-  (hnab : pivoter a b hab hu = n_ab):
-    i < n_ab → a ≻[R (canonicalSwap a b hab i.succ)] b := by
+lemma no_flip (a b : α) {hab : a ≠ b} {i n_ab : Fin N} {hu: Unanimity R}
+  (hnab : pivoter a b hab hu = n_ab) (hilt: i < n_ab)
+  : a ≻[R (canonicalSwap a b hab i.succ)] b := by
 -- ANCHOR_END: no_flip
-  intro hilt
-  rw[← hnab] at hilt
+  subst n_ab
   have h := Fin.find_min (flip_exists R a b hab hu) hilt
   unfold flipping at h; push Not at h; exact h
 
@@ -217,10 +216,10 @@ lemma flipped (a b : α)
   (hnab : pivoter a b hab hu = n_ab):
     b ≽[R (canonicalSwap a b hab n_ab.succ)] a := by
 -- ANCHOR_END: flipped
-  have : ¬a ≻[R (canonicalSwap a b hab n_ab.succ)] b := by
-    rw[← hnab]
-    exact Fin.find_spec (flip_exists R a b hab hu)
-  exact Preorder'.not_lt.mp this
+  apply Preorder'.not_lt.mp
+  show ¬a ≻[R (canonicalSwap a b hab n_ab.succ)] b
+  rw[← hnab]
+  exact Fin.find_spec (flip_exists R a b hab hu)
 
 -- ANCHOR: nab_dictate_bc
 /-- The pivotal voter for `(a, b)` dictates the pair `(b, c)`. -/
@@ -230,7 +229,7 @@ lemma nab_dictate_bc (a b c: α) {n_ab : Fin N}
     (hnab : pivoter a b hab hu = n_ab)
     : Dictates R n_ab b c := by
 -- ANCHOR_END: nab_dictate_bc
-  have hba := Ne.symm hab; have hca := Ne.symm hac; have hcb := Ne.symm hbc
+  have hba := hab.symm; have hca := hac.symm; have hcb := hbc.symm
 
   -- Magic profile 1
   -- 0    ... n_ab-1  prefer b ≻ c ≻ a
@@ -248,10 +247,9 @@ lemma nab_dictate_bc (a b c: α) {n_ab : Fin N}
     -- The profile zero is not handled in `flipping` related functions.
     . by_cases hn : n_ab = 0
       . -- Case n_ab = 0: All voters prefer a > b, use unanimity
-        have h : ∀ i : Fin N, a ≻[mg1 i] b := by
-          intro _; simp [mg1, hn, prefer, hac, hba]
-        exact hu _ _ _ h
+        exact hu _ _ _ (fun i => show a ≻[mg1 i] b by simp [mg1, hn, prefer, hac, hba])
       . -- Case n_ab ≠ 0: Use no_flip
+
         let k := n_ab - 1
         have hk_succ : k.val + 1 = n_ab.val := by
           simp only [k, Fin.val_sub_one_of_ne_zero hn]
@@ -260,11 +258,10 @@ lemma nab_dictate_bc (a b c: α) {n_ab : Fin N}
         have hp : AgreeOn mg1 (canonicalSwap a b hab k.succ) a b := by
           intro i; unfold mg1; split_ifs with hi <;> simp [hk_succ, hi, prefer, hac, hab]
         simp [hIIA _ _ _ _ hp]
-        exact no_flip a b k hnab hk
+        exact no_flip a b hnab hk
     -- b ≻ c by unanimity
-    . have h: ∀ i: Fin N, b ≻[mg1 i] c := by
-        intro _; unfold mg1; split_ifs <;> simp [prefer, hbc, hba, hcb, hca]
-      exact hu _ _ _ h
+    . exact hu _ _ _ (fun i => show b ≻[mg1 i] c by
+        unfold mg1; split_ifs <;> simp [prefer, hbc, hba, hcb, hca])
 
   -- `pp` has arbitrary preference on (b,c), except n_ab
   intro pp h_pp_bc
@@ -334,7 +331,7 @@ lemma nab_le_nbc (a b c: α) {n_ab n_bc : Fin N}
   by_contra h; push Not at h;
   let cs := canonicalSwap b c hbc n_bc.succ
   have h_pref : b ≻[cs n_ab] c := by
-    simp [cs, prefer]; split_ifs <;> simp [Ne.symm hbc, hbc]; omega
+    simp [cs, prefer]; split_ifs <;> simp [hbc.symm, hbc]; omega
   exact absurd
     (nab_dictate_bc a b c hab hac hbc hu hIIA hnab cs h_pref) -- n_ab still dictates b over c
     (flipped b c hnbc |> Preorder'.not_lt.mpr)                 -- but n_bc flipped, so society should prefer c over b
@@ -349,11 +346,11 @@ lemma ncb_le_nab (a b c: α) {n_ab n_cb : Fin N}
     : n_cb ≤ n_ab := by
 -- ANCHOR_END: ncb_le_nab
   by_contra h; push Not at h
-  let cs := canonicalSwap c b (Ne.symm hbc) n_ab.succ
-  have: b ≻[cs n_ab] c := by simp [cs, prefer, hbc, Ne.symm hbc]
+  let cs := canonicalSwap c b hbc.symm n_ab.succ
+  have: b ≻[cs n_ab] c := by simp [cs, prefer, hbc, hbc.symm]
   exact absurd
     (nab_dictate_bc a b c hab hac hbc hu hIIA hnab cs this) -- n_ab prefer b over c, so is society
-    (no_flip c b n_ab hncb h |> Preorder'.lt_asymm)         -- n_ab before pivoter, so b c shouldn't flip
+    (no_flip c b hncb h |> Preorder'.lt_asymm)              -- n_ab before pivoter, so b c shouldn't flip
 
 /-- Combining the above: `pivoter (c, b) ≤ pivoter (b, c)`. -/
 lemma ncb_le_nbc (a b c: α) {n_cb n_bc  : Fin N}
@@ -378,7 +375,7 @@ lemma nab_eq_nbc_ncb (a b c: α) {n_bc n_cb n_ab : Fin N}
   have h_ncb_le_nbc := ncb_le_nbc a b c hab hac hbc hu hIIA hncb hnbc
 
   -- As b and c are distinct and arbitrary, n_bc ≤ n_cb also holds
-  have h_nbc_le_ncb := ncb_le_nbc a c b hac hab (Ne.symm hbc) hu hIIA hnbc hncb
+  have h_nbc_le_ncb := ncb_le_nbc a c b hac hab hbc.symm hu hIIA hnbc hncb
 
   -- n_bc = n_cb = n_ab
   have h_nbc_eq_ncb := le_antisymm h_nbc_le_ncb h_ncb_le_nbc
