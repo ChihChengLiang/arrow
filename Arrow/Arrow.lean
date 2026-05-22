@@ -328,13 +328,12 @@ lemma nab_le_nbc (a b c: α) {n_ab n_bc : Fin N}
     (hnbc : pivoter b c hbc hu = n_bc)
     : n_ab ≤ n_bc := by
 -- ANCHOR_END: nab_le_nbc
-  by_contra h; push Not at h;
+  by_contra
   let cs := canonicalSwap b c hbc n_bc.succ
-  have h_pref : b ≻[cs n_ab] c := by
-    simp [cs, prefer]; split_ifs <;> simp [hbc.symm, hbc]; omega
   exact absurd
-    (nab_dictate_bc a b c hab hac hbc hu hIIA hnab cs h_pref) -- n_ab still dictates b over c
-    (flipped b c hnbc |> Preorder'.not_lt.mpr)                 -- but n_bc flipped, so society should prefer c over b
+    (show b ≻[R cs] c from nab_dictate_bc a b c hab hac hbc hu hIIA hnab cs
+      (show b ≻[cs n_ab] c by simp [cs, prefer]; split_ifs <;> simp [hbc.symm, hbc]; omega))
+    (show ¬ b ≻[R cs] c from flipped b c hnbc |> Preorder'.not_lt.mpr)
 
 -- ANCHOR: ncb_le_nab
 /-- The pivotal voter for `(c, b)` comes no later than the one for `(a, b)`. -/
@@ -347,10 +346,10 @@ lemma ncb_le_nab (a b c: α) {n_ab n_cb : Fin N}
 -- ANCHOR_END: ncb_le_nab
   by_contra h; push Not at h
   let cs := canonicalSwap c b hbc.symm n_ab.succ
-  have: b ≻[cs n_ab] c := by simp [cs, prefer, hbc, hbc.symm]
   exact absurd
-    (nab_dictate_bc a b c hab hac hbc hu hIIA hnab cs this) -- n_ab prefer b over c, so is society
-    (no_flip c b hncb h |> Preorder'.lt_asymm)              -- n_ab before pivoter, so b c shouldn't flip
+    (show b ≻[R cs] c from nab_dictate_bc a b c hab hac hbc hu hIIA hnab cs
+      (show b ≻[cs n_ab] c by simp [cs, prefer, hbc, hbc.symm]))
+    (show ¬ b ≻[R cs] c from no_flip c b hncb h |> Preorder'.lt_asymm)
 
 /-- Combining the above: `pivoter (c, b) ≤ pivoter (b, c)`. -/
 lemma ncb_le_nbc (a b c: α) {n_cb n_bc  : Fin N}
